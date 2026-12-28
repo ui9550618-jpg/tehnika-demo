@@ -353,25 +353,58 @@
           <label class="field"><span>Что нужно сделать?</span><select name="service" required><option value="" selected disabled>Выберите технику</option><option>Эвакуатор с манипулятором</option><option>Экскаватор-погрузчик</option><option>Не знаю — нужна консультация</option></select></label>
           <label class="field"><span>Пара слов о задаче</span><textarea name="details" placeholder="Адрес, груз или работа на объекте"></textarea></label>
           <button class="btn btn-primary" type="submit">Отправить заявку <span aria-hidden="true">↗</span></button>
-          <p class="form-note" id="form-note">Демонстрационная форма. Для работы сайта её подключают к почте, CRM или мессенджеру.</p>
+          <p class="form-note" id="form-note">На публичной демо-странице заявки не сохраняются. В локальном запуске их можно записывать в SQLite.</p>
           <p class="form-status" id="formStatus" role="status" aria-live="polite" aria-atomic="true"></p>
         </form>
       </div>
     </section>
   </main>
   <footer class="footer"><div class="wrap footer-row"><span>ТЕХНИКА В ДЕЛЕ · КОНЦЕПТ ЛЕНДИНГА</span><a href="#top">Наверх ↑</a><span class="footer-demo">Контент адаптируется под компанию</span></div></footer>
-  <div class="toast" id="toast" aria-hidden="true">Спасибо! Это демонстрационный макет: сообщение не отправлено.</div>
+  <div class="toast" id="toast" aria-hidden="true">Демо-режим: заявка не отправлена.</div>
   <script>
     const form = document.getElementById('leadForm');
     const status = document.getElementById('formStatus');
     const toast = document.getElementById('toast');
+    const submitButton = form.querySelector('button[type="submit"]');
+    const localDatabaseEnabled = ['localhost', '127.0.0.1'].includes(window.location.hostname);
     let toastTimer;
     form.addEventListener('submit', event => {
       event.preventDefault();
-      status.textContent = 'Демо: форма заполнена. Для отправки заявки подключим канал связи компании.';
-      toast.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+      if (!localDatabaseEnabled) {
+        status.textContent = 'Это публичная демо-страница. Заявка не отправлена и не сохранена.';
+        toast.textContent = 'Демо-режим: заявка не отправлена.';
+        toast.classList.add('show');
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+        return;
+      }
+
+      submitButton.disabled = true;
+      submitButton.textContent = 'Сохраняю…';
+      fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form)))
+      })
+        .then(async response => {
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Не удалось сохранить заявку.');
+          status.textContent = 'Заявка сохранена в локальную базу.';
+          toast.textContent = 'Заявка сохранена в SQLite на этом компьютере.';
+          toast.classList.add('show');
+          form.reset();
+          toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+        })
+        .catch(error => {
+          status.textContent = error.message || 'Не удалось сохранить заявку. Проверьте, запущен ли локальный сервер.';
+          toast.textContent = 'Не удалось сохранить заявку. Проверьте локальный сервер.';
+          toast.classList.add('show');
+          toastTimer = setTimeout(() => toast.classList.remove('show'), 4500);
+        })
+        .finally(() => {
+          submitButton.disabled = false;
+          submitButton.innerHTML = 'Отправить заявку <span aria-hidden="true">↗</span>';
+        });
     });
     form.addEventListener('input', () => {
       status.textContent = '';
